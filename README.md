@@ -1,187 +1,198 @@
-# UCSD classroom schedules
+# UCSD Free Room Finder
 
-Live: 
-https://songsofia839-oss.github.io/ucsd-classrooms-modified/
+**Find a free room, or find where your class is, at UCSD.**
 
-<img width="1468" height="833" alt="Screenshot 2026-11-08 at 4 27 16 PM" src="https://github.com/user-attachments/assets/2026e326-871b-4b44-8dd8-b7af25eb8ea8" />
+Live at <https://campus-map.ucsd-cssa.com/>
 
-> [!NOTE]
-> The classrooms website was originally developed in [SheepTester/uxdy/classrooms](https://github.com/SheepTester/uxdy/tree/main/classrooms); refer to the old repo for its commit history.
->
-> The 3D features extend from [wenhaoquestion/ucsd-classrooms](https://github.com/wenhaoquestion/ucsd-classrooms).
+![Campus map with the time picker open, showing how many rooms are free in each building](docs/screenshot.jpg)
 
-## Features
+## What it's for
 
-- **Checking when a classroom is available.** Does RWAC 0935 have classes in it? When are they?
-  - Feature: schedule for each room.
-- **Finding ongoing lectures nearby to crash.** I'm sitting in the Jeannie studying as the next lecture comes in. What course is it for?
-  - Feature: map of buildings.
-- **Finding available classrooms during a specific time.** Spencer is available to teach juggling at 3 pm. What classroom can he teach it in?
-  - Feature: changing the "current" time.
-- **Getting the start and end dates of each quarter.** The internship application asks when I'm available to start. When does spring end? I'm too lazy to find that enrollment calendar website.
-  - Feature: calendar view with quarters marked out.
-- **Converting between month/day dates and quarter weeks.** May 15, what week is that?
-  - Feature: calendar view with week numbers.
-- **Looking up the lecture location for a class.** I'll crash ECE 100. Where is it? I'm too lazy to sign into WebReg, and searching up courses on there is slow.
-  - Feature: search courses by course code, list meeting times/locations for a course.
-- **Finding buildings by their code on the map.** Where is RECGM?
-  - Feature: search buildings by code.
-- **Finding what classes are taught by a professor this quarter.** What classes is Sworder teaching next quarter?
-  - Feature: search sections by professor.
-- **Determining when a professor is free.** I want to schedule a meeting with my professor. When might they be free?
-  - Feature: calendar view for a professor.
-- **Guiding students to buildings.** Where is Mosaic? It's next to Wolftown.
-  - Feature: link to buildings directly, include photos of buildings.
+- **Find a free room for self-study or a group meeting.** Pick a date and time
+  range, and each building shows how many of its classrooms are free for that
+  whole time. For example, in the screenshot (Mon 11/16, 1:00–3:30 PM), Center
+  Hall (CENTR) shows `2/25`: 2 of its 25 classrooms are free the entire time
+  from 1:00 to 3:30 PM.
+- **Find where your class is.** Search for a course, like `CSE 11`, and you'll
+  see its classroom. In fall 2026, its lectures are in GH 242 and CENTR 115.
+  The map shows you the building, and the 3D view shows you the room inside
+  it, so you won't get lost on campus. (TSS doesn't show where classes are,
+  which is one reason we built this.)
 
-Features added: 
+## Architecture
 
-- Modified UI for time-picker to be Google Calendar-like
-- Modified outer UI for the time-picker
-- Fixed a bug in the original search system (opposite availability display)
-- Integrated 3D classroom visualization that extends [wenhaoquestion/ucsd-classrooms](https://github.com/wenhaoquestion/ucsd-classrooms)
-- Integrated Zoom-in/Zoom-out feature
+```mermaid
+flowchart LR
+    scraper["<b>scraper_tss/</b><br/>requires TSS_COOKIE<br/>scrapes quarter schedules"]
+
+    subgraph static["static/"]
+        direction TB
+        data["data/<br/>quarter schedules"]
+        indoor["indoor/<br/>3D indoor models"]
+        campus["campus/<br/>3D buildings"]
+    end
+
+    src["<b>src/</b><br/>requires all static data<br/>renders the app"]
+
+    scraper --> data
+    data --> src
+    indoor --> src
+    campus --> src
+```
+
+1. **`scraper_tss/`**
+   - Input: `TSS_COOKIE` in `.env` (a UCSD login cookie).
+   - Output: the quarter schedules,
+     `static/data/classrooms-<TERM>.txt` and `classrooms-<TERM>-full.txt`.
+2. **`static/`**
+   - `data/`: quarter schedules, from our scraper. This is the only part that
+     needs updating, about once a quarter.
+   - `indoor/`: 3D indoor models, from
+     [wenhaoquestion/ucsd-classrooms](https://github.com/wenhaoquestion/ucsd-classrooms).
+   - `campus/`: 3D buildings, from the UC San Diego Campus Map's 3D building
+     data (the source is recorded in `static/campus/buildings.json`).
+
+   `indoor/` and `campus/` are stable, so in most cases they don't need
+   changes.
+3. **`src/`**
+   - Input: all of `static/`.
+   - Output: the map (a React front end with no back end).
+
+### How the scraper works
+
+1. **Get the section list (public, fast).** A public Class Planner API lists
+   every course in the quarter and its sections. It needs no login.
+2. **Get rooms and times (needs login, slow).** Rooms and meeting times can
+   only be looked up by section number, so the scraper sends the section
+   numbers from step 1 to Class Planner's `/schedules` API, which needs the
+   login cookie. It sends one request at a time, 15 seconds apart.
+3. **Cache.** Every response is saved in `scraper_tss/.cache/<TERM>/`. If a run
+   stops partway, run the same command again and it continues from where it
+   stopped.
+4. **Write the output.** Once every section is cached, it writes the two
+   files in `static/data/`.
 
 ## Development
 
-```shell
-# Builds to dist/
-$ npm run build
+### 1. Install Node.js
 
-# Serves to http://localhost:8000/
-# Note: Imgur is blocked on 127.0.0.1. https://stackoverflow.com/a/43910367
-$ npm run dev
+Install [Node.js](https://nodejs.org/) **version 24.2 or later** (the scraper
+needs it). Then, in the repository root:
+
+```sh
+npm install
 ```
 
-### Schedule data
+### 2. Get your login cookie
 
-The deployed app reads schedule files (`classrooms-<TERM>.txt` and
-`classrooms-<TERM>-full.txt`) from this repository's own `static/data/`
-directory. It no longer requests schedule data from the original developer's
-website.
+You need a UCSD account that can sign in to Class Planner.
 
-These files are generated by the scraper in `scraper_tss/`, which writes them
-straight into `static/data/`. It was adapted from `tss3` in the MIT-licensed
-[SheepTester/uxdy](https://github.com/SheepTester/uxdy) project (`tss2`).
+1. Sign in at <https://classplanner.apps.ucsd.edu/>.
+2. Open DevTools (right click → **Inspect**) and go to the **Network** tab.
+3. Type something in the Class Planner search bar (for example `CSE 11`).
+4. Click one of the requests to `/api/v1/...`, open **Headers**, and under
+   **Request Headers** copy the whole value of `Cookie`.
 
-How it works:
+   ![Chrome DevTools Network tab after searching CSE 11 in Class Planner: a courses request is selected, and the Cookie value under Request headers is blurred](docs/cookie-devtools.jpg)
 
-1. Reads `TSS_COOKIE` from `.env` in the repository root.
-2. Gets the term's list of sections from Class Planner's **public** catalog
-   search (no login needed).
-3. Requests the room and time details for those sections from Class Planner's
-   `/schedules` endpoint with your signed-in cookie, **one request at a time**,
-   with a pause between requests (default 15 s). Every response is **cached**
-   in `scraper_tss/.cache/<term>/`, so a stopped run continues where it left
-   off when you run the same command again.
-4. Converts the cached responses into `classrooms-<TERM>.txt` and
-   `classrooms-<TERM>-full.txt`. Files are only written once every section is
-   cached.
-
-It **stops immediately** on 401/403 (cookie expired), 429 (rate limited), a
-redirect, or any unexpected status. Server errors (5xx) are retried twice.
-Every response is checked: if the server leaves out a requested section, it
-stops without saving that batch.
-
-#### Updating a term
-
-Needs Node.js 24.2 or later (it runs the TypeScript files directly and relies
-on `import.meta.main`) and `npm install` once.
-
-1. Sign in at <https://classplanner.apps.ucsd.edu/>. In DevTools → Network,
-   click any request to `/api/v1/...` and copy the value of its `Cookie`
-   request header.
-2. Paste it between the single quotes in `.env` in the repository root
-   (git-ignored; never commit or share it). A `TSS_COOKIE` set in the shell
-   takes precedence over the file.
+5. Create a `.env` file in the repository root and paste it between the
+   single quotes:
 
    ```sh
    TSS_COOKIE='...'
    ```
 
-3. Run:
+`.env` is git-ignored. **Never commit or share your cookie**: it is your
+login. Cookies expire, so get a fresh one right before each run.
 
-   ```sh
-   npm run scrape -- WI27 --dry-run          # what would be requested, how long; no login requests
-   npm run scrape -- WI27 --max-requests 1   # send one login request, then stop
-   npm run scrape -- WI27                    # crawl everything left; rerun to resume
-   ```
+### 3. Run the scraper
 
-| Option | Default | Meaning |
-| --- | --- | --- |
-| `--dry-run` | off | Show the plan (sections, batches, estimated time). Sends no `/schedules` requests and writes no output. |
-| `--max-requests N` | none | Stop after N `/schedules` requests. For small test runs. |
-| `--interval SECONDS` | 15 | Pause between `/schedules` requests. |
-| `--max-courses N` | 12 | Courses per request. The server allows 15; 12 leaves a margin. |
-| `--batch-size N` | 100 | Most sections per request. The server allows 128; 100 leaves a margin. |
+The term code is the quarter plus the last two digits of the year: `FA`
+(fall), `WI` (winter), `SP` (spring). Spring 2027 is `SP27`.
 
-`scraper_tss/.cache/<term>/sections.json` is the section list and
-`scraper_tss/.cache/<term>/batches/*.json` are the raw `/schedules` responses
-(no cookie is ever written). Delete `scraper_tss/.cache/<term>/` to start that
-term over, for example to pick up schedule changes since the last crawl.
+```sh
+npm run scrape -- SP27
+```
 
-#### Example: adding Spring 2027
+> [!IMPORTANT]
+> **A full quarter takes about 40 to 50 minutes. This is on purpose.** Slow,
+> one-at-a-time requests lower the risk of the account being banned and are
+> gentler on UCSD's servers. Run it **about once a quarter**: schedules don't
+> change much, and running it every day raises the risk.
 
-Term codes are the quarter plus the last two digits of the year: `FA` (fall),
-`WI` (winter), `SP` (spring). Spring 2027 is `SP27`, Winter 2028 is `WI28`,
-and Fall 2028 is `FA28`. Summer sessions (`S127`, `S227`) have not been tried
-with this scraper yet.
+If it stops partway (for example, the cookie expired), fix the cause and run
+the same command again. It continues from the cache. To scrape a quarter from
+scratch, delete `scraper_tss/.cache/<TERM>/` first.
 
-1. **Check that Class Planner has published it.** Only terms Class Planner
-   currently lists can be scraped. A new quarter appears some weeks before
-   its enrollment opens, and old quarters are removed later (in December
-   2026 only `FA26` and `WI27` were listed), so scrape a term while it is
-   listed. The dry run tells you:
+When it finishes, you have the new quarter's files in `static/data/`.
 
-   ```sh
-   npm run scrape -- SP27 --dry-run
-   ```
+### 4. Run the app
 
-   If it prints `term SP27 is not listed by Class Planner's public catalog`,
-   it is not available yet. Otherwise it shows how many requests are needed
-   and roughly how long they take (a full quarter is about 200 requests,
-   about an hour at the default 15 s interval).
+```sh
+npm run dev      # serves the app at http://localhost:8000/
+```
 
-2. **Refresh the cookie** in `.env` (step 1 and 2 above). Sign-in cookies
-   expire, so get a fresh one before a long run.
+Pick a date in the new quarter to check the map. Then commit the two new files
+in `static/data/` and push. Pushing to the `backup-calendar-changes` branch
+redeploys the live site.
 
-3. **Test one request**, then **run the rest**:
+## Maintenance
 
-   ```sh
-   npm run scrape -- SP27 --max-requests 1
-   npm run scrape -- SP27
-   ```
+> [!WARNING]
+> **TSS changes often.** In the last five months it changed about three times:
+> UCSD moved from the old system to the new TSS, the new TSS first needed no
+> login, and now it requires authentication. It may change again. **Before each
+> quarter, check that the scraper still runs.**
 
-   If it stops (for example `the login cookie was rejected or has expired`),
-   fix the cause and run the same command again. It continues from the cache.
+To check without waiting for a full run, `npm run scrape -- SP27 --dry-run`
+shows whether the quarter is listed and how long the run will take, without
+using your cookie. Class Planner only lists a few current quarters, so scrape
+a quarter while it is listed.
 
-4. **Check the output.** When every section is cached it writes
-   `static/data/classrooms-SP27.txt` and `static/data/classrooms-SP27-full.txt`.
-   Run `npm run dev` and pick a date in spring 2027 to see it on the map.
+> [!CAUTION]
+> **Not every detail is verified.** The scraper was written quickly and confirmed
+> to work for the current quarters, but some assumptions in the code may not be
+> fully accurate and need more research. If the map shows something that looks
+> wrong, the scraper is a good first place to look.
 
-5. **Commit the two files** in `static/data/` and push. Pushing to the
-   deploy branch publishes them.
+## Project structure
 
-No code change is needed for a new quarter: the site works out each quarter's
-dates in `src/pages/MapPage/lib/terms.ts` and loads `classrooms-<TERM>.txt` by name.
+### Front end: pages, components, lib
 
-Map image was made with [this tool](https://sheeptester.github.io/words-go-here/misc/ucsd-map.html) (zoom 17, x: -6 to 5, y: -6 to 5).
-Then, compress to a WebP with [Squoosh](https://squoosh.app/), quality 60.
+Each page has its own folder in `src/pages/`:
 
-### Stability convention
+```text
+src/pages/MapPage/
+├── MapPage.tsx     the page
+├── components/     components the page uses
+└── lib/            helper functions
+```
 
-For React `memo` and hook dependencies, it is often important that objects and functions have a stable identity. Because `useEffect` is often used to perform side effects in response to value changes (akin to System Verilog `always_ff`), stability is important not just for performance but also unintended bugs, like [infinite loops](https://blog.cloudflare.com/deep-dive-into-cloudflares-sept-12-dashboard-and-api-outage/). However, there doesn't seem to be well established conventions or tooling to indicate when stability is important.
+A page only uses the components in its own `components/` and the helpers in
+its own `lib/`. It never imports code from another page or from a shared
+folder. Images and data (`src/assets/`, `static/`) are fine.
 
-In this repo, I am experimenting with a new convention:
+This keeps the app as simple as possible for now. If the app grows to many
+pages, it will need a shared place for common code, but one folder per page is
+enough today.
 
-- All values that have a stable identity should be suffixed with `_s`. This includes the return value from `useStableCallback`, and setters and refs when react-hooks/exhaustive-deps can't figure out they're setters and refs.
-  - I believe placating react-hooks/exhaustive-deps is important to maximize compatibility with the React Compiler in the future.
-- All props that should have a stable identity should be suffixed with `_s`.
+### Scraper: self-contained, clear input and output
 
-These only apply to non-primitive types, like functions and objects, because primitives always have a stable identity.
+- `scraper_tss/` is self-contained. It must not import code from outside its
+  folder (for example from `src/`). npm dependencies are fine.
+- It needs a clear input (the term code and `TSS_COOKIE`) and produces a
+  clear output (the two quarter schedule files in `static/data/`).
 
-Known issues:
+## Map image
 
-- I originally was going to use `$` as the suffix, but in VS Code, `$` is not considered a word character and doesn't get selected by ctrl+D. I purposefully included an underscore so it's clear it comes from a naming convention and isn't really part of the variable name (e.g. `myDeltaS` vs `myDelta_s`).
+The map image was made with
+[this tool](https://sheeptester.github.io/words-go-here/misc/ucsd-map.html)
+(zoom 17, x: -6 to 5, y: -6 to 5), then compressed to WebP with
+[Squoosh](https://squoosh.app/) at quality 60.
 
-This project extends [SheepTester/ucsd-classrooms](https://github.com/SheepTester/ucsd-classrooms). 
-The 3D features extend [wenhaoquestion/ucsd-classrooms](https://github.com/wenhaoquestion/ucsd-classrooms).
+## Thanks
+
+Thanks to [SheepTester](https://github.com/SheepTester/uxdy/tree/main/classrooms),
+who first built the classrooms website and the scraper this one is adapted
+from, and to [wenhaoquestion](https://github.com/wenhaoquestion/ucsd-classrooms),
+whose work the 3D features build on. Licensed under MIT (see `LICENSE`).
