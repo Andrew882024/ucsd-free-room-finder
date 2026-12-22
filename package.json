@@ -1,15 +1,15 @@
 {
-  "name": "ucsd-classrooms",
+  "name": "ucsd-free-room-finder",
   "version": "0.1.0",
   "author": "songsofia839-oss and contributors",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/songsofia839-oss/ucsd-classrooms-modified.git"
+    "url": "git+https://github.com/Andrew882024/ucsd-free-room-finder.git"
   },
   "type": "module",
   "scripts": {
-    "build": "cp -a static/. dist/ && esbuild --bundle src/index.tsx --loader:.webp=file --loader:.svg=file --outdir=dist --minify && find dist/ -type f | sed 's#^dist//*#https://songsofia839-oss.github.io/ucsd-classrooms-modified/#' > dist/sitemap.txt",
+    "build": "cp -a static/. dist/ && esbuild --bundle src/index.tsx --loader:.webp=file --loader:.svg=file --outdir=dist --minify && find dist/ -type f | sed 's#^dist//*#https://free-room-finder.ucsd-cssa.com/#' > dist/sitemap.txt",
     "clean": "rm -rf dist/",
     "dev": "esbuild --bundle src/index.tsx --loader:.webp=file --loader:.svg=file --outdir=static --servedir=static --sourcemap",
     "lint": "eslint --flag unstable_native_nodejs_ts_config ",

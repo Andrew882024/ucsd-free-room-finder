@@ -2,7 +2,7 @@
 
 **Find a free room, or find where your class is, at UCSD.**
 
-Live at <https://campus-map.ucsd-cssa.com/>
+Live at <https://free-room-finder.ucsd-cssa.com/>
 
 ![Campus map with the time picker open, showing how many rooms are free in each building](docs/screenshot.jpg)
 
