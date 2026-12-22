@@ -133,7 +133,7 @@ npm run dev      # serves the app at http://localhost:8000/
 ```
 
 Pick a date in the new quarter to check the map. Then commit the two new files
-in `static/data/` and push. Pushing to the `backup-calendar-changes` branch
+in `static/data/` and push. Pushing to the `main` branch
 redeploys the live site.
 
 ## Maintenance
